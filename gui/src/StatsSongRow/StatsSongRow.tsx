@@ -1,24 +1,48 @@
+import { invoke } from "@tauri-apps/api/core";
+import { ContextMenu } from "../ContextMenu/ContextMenu";
 import { songStatTable } from "../types";
 import { artistsToString, timeConversion } from "../utils";
-// import { artistsToString, timeConversion } from "../utils";
 import classes from "./StatsSongRow.module.scss";
-// import { useEffect, useState } from "react";
-// import { invoke } from "@tauri-apps/api/core";
 
-
-export function StatsSongRow({ song, max, idd }: { song: songStatTable, max: number, idd: any }) {
-
+export function StatsSongRow({
+    song,
+    max,
+    idd,
+    onDeleted
+}: {
+    song: songStatTable;
+    max: number;
+    idd: number;
+    onDeleted: () => void;
+}) {
     return (
-        <div className={classes.songstatrow + ' id-' + idd}>
-            <div className={classes.time}>
-                <div className={classes.progressBar}>
-                    <div style={{ height: `${((song.listened_time  as number)/ max)*100}%` }}></div>
+        <ContextMenu items={[{
+            label: "Delete song",
+            destructive: true,
+            onSelect: async () => {
+                const confirmed = window.confirm(
+                    `Permanently delete ${song.title}, including its listening history and lyrics?`
+                );
+                if (!confirmed) return;
+
+                const deleted = await invoke<boolean>("delete_song", { songId: song.id });
+                if (!deleted) {
+                    throw new Error("The song no longer exists.");
+                }
+                onDeleted();
+            }
+        }]}>
+            <div className={classes.songstatrow + ' id-' + idd}>
+                <div className={classes.time}>
+                    <div className={classes.progressBar}>
+                        <div style={{ height: `${((song.listened_time as number) / max) * 100}%` }}></div>
+                    </div>
+                    <div className={classes.listened}>{timeConversion(song.listened_time)}<span className={classes.duration}>&nbsp;/&nbsp;{timeConversion(song.length)}</span></div>
                 </div>
-                <div className={classes.listened}>{timeConversion(song.listened_time)}<span className={classes.duration}>&nbsp;/&nbsp;{timeConversion(song.length)}</span></div>
+                <div className={classes.title}>{song.title}</div>
+                <div className={classes.artist_album}>
+                    <span className={classes.artist}>{artistsToString(song.artists)}</span><span className={classes.album}>&nbsp;/&nbsp;{song.album}</span></div>
             </div>
-            <div className={classes.title}>{song.title}</div>
-            <div className={classes.artist_album}>
-                <span className={classes.artist}>{artistsToString(song.artists)}</span><span className={classes.album}>&nbsp;/&nbsp;{song.album}</span></div>
-        </div>
+        </ContextMenu>
     )
 }

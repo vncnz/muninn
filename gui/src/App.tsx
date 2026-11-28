@@ -34,6 +34,7 @@ function App() {
   const [groupType, setGroupType] = useState('song')
   const [lyrics, setLyrics] = useState<String|null>(null)
   const [artistStatsReloadKey, setArtistStatsReloadKey] = useState(0)
+  const [songStatsReloadKey, setSongStatsReloadKey] = useState(0)
   // const [showHistory, setShowHistory] = useState<null|'songs'|'artists'>('songs')
 
   const [selectedTab, setSelectedTab] = useState<'lyrics'|'ranks'|'graphs1'|'graphs2'|'graphs3'>('lyrics')
@@ -112,9 +113,17 @@ function App() {
     // currentTab = <StatsSong playingId={song.metadata.id} />
     currentTab = <StatsGeneric<songStatTable>
       loadFn={loadSongStats}
-      Row={({ item, max }) => <StatsSongRow song={item} max={max} idd={item.id} />}
+      Row={({ item, max }) => (
+        <StatsSongRow
+          song={item}
+          max={max}
+          idd={item.id}
+          onDeleted={() => setSongStatsReloadKey((key) => key + 1)}
+        />
+      )}
       getValue={(a) => a.listened_time}
       refreshLabel="Refresh Song Stats"
+      reloadKey={songStatsReloadKey}
       highlightId={song.metadata.id}
       key='song'
       filterFunction={filterSongs}
