@@ -1,7 +1,7 @@
 [package]
 name = "muninn-gui"
-version = "1.0.0"
-description = "A Tauri App"
+version = "1.0.1"
+description = "An app to view your musical taste"
 authors = ["Vincenzo Minolfi"]
 edition = "2021"
 

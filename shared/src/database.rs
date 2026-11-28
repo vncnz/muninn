@@ -172,6 +172,29 @@ impl StatsStore {
         Ok(())
     }
 
+    pub fn delete_artist_by_id(&mut self, artist_id: i32) -> Result<bool, rusqlite::Error> {
+        let tx = self.conn.transaction()?;
+
+        let song_ids = {
+            let mut stmt = tx.prepare(
+                "SELECT song_id FROM song_artists WHERE artist_id = ?",
+            )?;
+            let rows = stmt.query_map([artist_id], |row| row.get::<_, i32>(0))?;
+            rows.collect::<Result<Vec<_>>>()?
+        };
+
+        for song_id in song_ids {
+            tx.execute("DELETE FROM listening_days WHERE song_id = ?", [song_id])?;
+            tx.execute("DELETE FROM lyrics WHERE song_id = ?", [song_id])?;
+            tx.execute("DELETE FROM song_artists WHERE song_id = ?", [song_id])?;
+            tx.execute("DELETE FROM songs WHERE id = ?", [song_id])?;
+        }
+
+        let deleted = tx.execute("DELETE FROM artists WHERE id = ?", [artist_id])? > 0;
+        tx.commit()?;
+        Ok(deleted)
+    }
+
     pub fn get_song_by_id(&self, id: i32) -> Result<Option<Song>> {
         self.get_song_by("", id)
     }
@@ -1026,4 +1049,92 @@ struct DailyListenRecord {
     day: NaiveDate,
     seconds: f64
     // cumulative_seconds: f64
+}
+
+#[cfg(test)]
+mod tests {
+    use super::StatsStore;
+    use rusqlite::Connection;
+
+    fn test_store() -> StatsStore {
+        let conn = Connection::open_in_memory().unwrap();
+        StatsStore::recreate_database(&conn).unwrap();
+        StatsStore::apply9changes(&conn).unwrap();
+        StatsStore::apply10changes(&conn).unwrap();
+        StatsStore { conn }
+    }
+
+    #[test]
+    fn delete_artist_removes_songs_and_all_song_data() {
+        let mut store = test_store();
+        store.conn.execute_batch(
+            "
+            INSERT INTO artists (id, name) VALUES
+                (1, 'Target Artist'),
+                (2, 'Collaborator'),
+                (3, 'Unrelated Artist');
+
+            INSERT INTO songs (id, hash, title, album, length) VALUES
+                (10, 'shared', 'Shared Song', 'Album', 180),
+                (11, 'exclusive', 'Exclusive Song', 'Album', 200),
+                (12, 'unrelated', 'Unrelated Song', 'Album', 220);
+
+            INSERT INTO song_artists (song_id, artist_id) VALUES
+                (10, 1),
+                (10, 2),
+                (11, 1),
+                (12, 3);
+
+            INSERT INTO listening_days (song_id, day, seconds, cumulative_seconds) VALUES
+                (10, '2025-01-01', 30, 30),
+                (11, '2025-01-01', 40, 40),
+                (12, '2025-01-01', 50, 50);
+
+            INSERT INTO lyrics (song_id, content, is_synced) VALUES
+                (10, 'shared lyrics', 1),
+                (11, 'exclusive lyrics', 1),
+                (12, 'unrelated lyrics', 1);
+            ",
+        )
+        .unwrap();
+
+        assert!(store.delete_artist_by_id(1).unwrap());
+
+        let remaining_artists: i64 = store
+            .conn
+            .query_row("SELECT COUNT(*) FROM artists WHERE id = 1", [], |row| row.get(0))
+            .unwrap();
+        let remaining_songs: i64 = store
+            .conn
+            .query_row("SELECT COUNT(*) FROM songs WHERE id IN (10, 11)", [], |row| row.get(0))
+            .unwrap();
+        let remaining_song_data: i64 = store
+            .conn
+            .query_row(
+                "
+                SELECT
+                    (SELECT COUNT(*) FROM song_artists WHERE song_id IN (10, 11)) +
+                    (SELECT COUNT(*) FROM listening_days WHERE song_id IN (10, 11)) +
+                    (SELECT COUNT(*) FROM lyrics WHERE song_id IN (10, 11))
+                ",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let collaborator_remains: i64 = store
+            .conn
+            .query_row("SELECT COUNT(*) FROM artists WHERE id = 2", [], |row| row.get(0))
+            .unwrap();
+        let unrelated_song_remains: i64 = store
+            .conn
+            .query_row("SELECT COUNT(*) FROM songs WHERE id = 12", [], |row| row.get(0))
+            .unwrap();
+
+        assert_eq!(remaining_artists, 0);
+        assert_eq!(remaining_songs, 0);
+        assert_eq!(remaining_song_data, 0);
+        assert_eq!(collaborator_remains, 1);
+        assert_eq!(unrelated_song_remains, 1);
+        assert!(!store.delete_artist_by_id(999).unwrap());
+    }
 }

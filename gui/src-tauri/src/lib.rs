@@ -44,6 +44,16 @@ fn get_top_artists(store: tauri::State<'_, SharedStore>, from: i32, limit: i32) 
 }
 
 #[tauri::command]
+fn delete_artist(store: tauri::State<'_, SharedStore>, artist_id: i32) -> Result<bool, String> {
+    let mut store = store
+        .lock()
+        .map_err(|err| format!("StatsStore poisoned: {err}"))?;
+    store
+        .delete_artist_by_id(artist_id)
+        .map_err(|err| format!("Failed to delete artist {artist_id}: {err}"))
+}
+
+#[tauri::command]
 fn get_top_albums(store: tauri::State<'_, SharedStore>, from: i32, limit: i32) -> Result<Vec<AlbumStats>, String> {
     let store = store.lock().expect("StatsStore poisoned");
     Ok(store.get_top_albums(from, limit))
@@ -177,7 +187,7 @@ pub fn run() {
             Ok(())
         })
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![get_stats, get_first_date, get_stats_all, get_top_artists, get_top_albums, get_songs_history, get_artists_history, get_songs_history_cumulative, get_songs_by_id, get_artists_history_cumulative, set_position, get_artists_heatmap])
+        .invoke_handler(tauri::generate_handler![get_stats, get_first_date, get_stats_all, get_top_artists, delete_artist, get_top_albums, get_songs_history, get_artists_history, get_songs_history_cumulative, get_songs_by_id, get_artists_history_cumulative, set_position, get_artists_heatmap])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

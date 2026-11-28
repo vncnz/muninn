@@ -33,6 +33,7 @@ function App() {
 
   const [groupType, setGroupType] = useState('song')
   const [lyrics, setLyrics] = useState<String|null>(null)
+  const [artistStatsReloadKey, setArtistStatsReloadKey] = useState(0)
   // const [showHistory, setShowHistory] = useState<null|'songs'|'artists'>('songs')
 
   const [selectedTab, setSelectedTab] = useState<'lyrics'|'ranks'|'graphs1'|'graphs2'|'graphs3'>('lyrics')
@@ -121,11 +122,19 @@ function App() {
   } else if (groupType == 'artist') {
     currentTab = <StatsGeneric<ArtistStat>
       loadFn={loadArtistStats}
-      Row={({ item, max, idd }) => <StatsArtistRow artist={item} max={max} idd={idd} />}
       getValue={(a) => a.listened_time}
       refreshLabel="Refresh Artist Stats"
+      reloadKey={artistStatsReloadKey}
       key='artist'
       filterFunction={filterArtists}
+      Row={({ item, max, idd }) => (
+        <StatsArtistRow
+          artist={item}
+          max={max}
+          idd={idd}
+          onDeleted={() => setArtistStatsReloadKey((key) => key + 1)}
+        />
+      )}
     />
   } else if (groupType == 'album') {
     currentTab = <StatsGeneric<AlbumStat>

@@ -9,7 +9,8 @@ type StatsGenericProps<T> = {
   getValue: (item: T) => number
   refreshLabel?: string
   highlightId?: number|undefined,
-  filterFunction?: (item: T, query: string) => boolean
+  filterFunction?: (item: T, query: string) => boolean,
+  reloadKey?: number
 }
 
 // T is ArtistStat, for example
@@ -21,7 +22,8 @@ export function StatsGeneric<T>({
   getValue,
   refreshLabel = "Refresh",
   highlightId = undefined,
-  filterFunction = undefined
+  filterFunction = undefined,
+  reloadKey = 0
 }: StatsGenericProps<T>) {
     const forever = -1000000
     const [stats, setStats] = useState<T[]>([])
@@ -35,7 +37,7 @@ export function StatsGeneric<T>({
         console.log('updated stats', s)
     }
 
-    useEffect(() => { load(); }, [period, topLimit, highlightId]);
+    useEffect(() => { load(); }, [period, topLimit, highlightId, reloadKey]);
 
     const scrollToHighlight = () => {
         if (highlightId === undefined) return;
