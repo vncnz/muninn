@@ -389,7 +389,11 @@ impl StatsStore {
     }
 
     pub fn get_first_date(& self) -> Result<String, rusqlite::Error> {
-        let date: String = self.conn.query_row("select min(day) from listening_days;", [], |row| row.get(0))?;
+        let date: String = self.conn.query_row(
+            "SELECT COALESCE(MIN(day), date('now')) FROM listening_days;",
+            [],
+            |row| row.get(0),
+        )?;
         Ok(date)
     }
 
@@ -1072,6 +1076,34 @@ mod tests {
         StatsStore::apply9changes(&conn).unwrap();
         StatsStore::apply10changes(&conn).unwrap();
         StatsStore { conn }
+    }
+
+    #[test]
+    fn get_first_date_uses_today_when_listening_history_is_empty() {
+        let store = test_store();
+        let expected: String = store
+            .conn
+            .query_row("SELECT date('now')", [], |row| row.get(0))
+            .unwrap();
+
+        assert_eq!(store.get_first_date().unwrap(), expected);
+    }
+
+    #[test]
+    fn get_first_date_returns_oldest_listening_day() {
+        let store = test_store();
+        store.conn.execute_batch(
+            "
+            INSERT INTO songs (id, hash, title, album, length)
+            VALUES (1, 'test', 'Test song', 'Test album', 180);
+
+            INSERT INTO listening_days (song_id, day, seconds, cumulative_seconds) VALUES
+                (1, '2025-02-01', 10, 10),
+                (1, '2025-01-01', 20, 20);
+            ",
+        ).unwrap();
+
+        assert_eq!(store.get_first_date().unwrap(), "2025-01-01");
     }
 
     #[test]
