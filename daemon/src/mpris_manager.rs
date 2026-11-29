@@ -13,18 +13,6 @@ use shared::Song;
 
 
 
-/* fn get_song_hash(title: &str, artist: &str, album: &str) -> String {
-    format!("{}\x1F{}\x1F{}", title, artist, album)
-} */
-
-fn strip_last_chunk_from_string(s: &str) -> (String, String) {
-    let parts: Vec<&str> = s.rsplitn(2, '\x1F').collect();
-    if parts.len() == 2 {
-        return (parts[1].to_string(), parts[0].to_string());
-    }
-    (s.to_string(), "".to_string())
-}
-
 /* impl SongInfo {
     fn new (evt: String) -> Option<SongInfo> {
         // let parts = evt.split("\x1F").collect::<Vec<&str>>();
@@ -128,12 +116,7 @@ impl MprisManager {
             }
 
             let Some(active_player) = active else {
-                if current.is_some() && cumulative_time > 0.0 && current.as_ref().unwrap().id.is_some() {
-                    let mut store = self.shared_store.lock().expect("StatsStore poisoned");
-                    log::info!("Flushing track {} ({}) with time {}", current.as_ref().unwrap().hash, current.as_ref().unwrap().id.unwrap_or_else(|| 0), cumulative_time);
-                    store.increase_time(current.as_ref().unwrap().id.unwrap(), cumulative_time).expect("Impossible to update time");
-                    cumulative_time = 0.0;
-                }
+                flush_current_track(&self.shared_store, &current, &mut cumulative_time);
                 continue;
             };
 
@@ -146,28 +129,34 @@ impl MprisManager {
             // Getting the metadata string
             let full_track_key = pc_allmeta(&active_player); // format!("{}\x1F{}\x1F{}\x1F{}", title, artist, album, duration_raw);
 
-            let [ track_key, url ] = strip_last_chunk_from_string(&full_track_key).try_into().expect("exactly 2 fields expected");
+            let metadata: Vec<&str> = full_track_key.split('\x1F').collect();
+            let [title, artist, album, length, url]: [&str; 5] = match metadata.try_into() {
+                Ok(fields) => fields,
+                Err(_) => {
+                    log::debug!("Skipping player with incomplete MPRIS metadata");
+                    flush_current_track(&self.shared_store, &current, &mut cumulative_time);
+                    current = None;
+                    last_position = -1.0;
+                    continue;
+                }
+            };
 
-            let blacklisted_patterns = ["web.telegram.org", "reddit", "tmp", ".mkv", ".mov", ".mp4"];
-            if blacklisted_patterns.iter().any(|&p| url.contains(p)) {
-                continue;
-            }
-
-            if track_key.contains("Advertisement") {
+            if let Some(reason) = track_filter_reason(title, artist, length, url) {
+                log::debug!("Skipping MPRIS item ({reason}): {title}");
+                flush_current_track(&self.shared_store, &current, &mut cumulative_time);
+                current = None;
+                last_position = -1.0;
                 continue;
             }
 
             let position = parse_position(pc_position(&active_player));
 
-            let [ track_hash, length ] = strip_last_chunk_from_string(&track_key).try_into().expect("exactly 2 fields expected");
+            let track_key = format!("{title}\x1F{artist}\x1F{album}\x1F{length}");
+            let track_hash = format!("{title}\x1F{artist}\x1F{album}");
             // log::info!("Track hash: {}, length: {}", track_hash, length);
 
-            if current.is_none() || current.as_ref().unwrap().hash != track_hash {
-                if current.is_some() && current.as_ref().unwrap().id.is_some() {
-                    let mut store = self.shared_store.lock().expect("StatsStore poisoned");
-                    log::info!("Flushing track {} ({}) with time {}", current.as_ref().unwrap().hash, current.as_ref().unwrap().id.unwrap_or_else(|| 0), cumulative_time);
-                    store.increase_time(current.as_ref().unwrap().id.unwrap(), cumulative_time).expect("Impossible to update time");
-                }
+            if current.as_ref().map_or(true, |song| song.hash != track_hash) {
+                flush_current_track(&self.shared_store, &current, &mut cumulative_time);
                 let on_database: Option<Song> = check_database(self.shared_store.clone(), track_hash);
 
                 if on_database.is_some() {
@@ -216,6 +205,103 @@ impl MprisManager {
             // let maybe_server_response = get_song_blocking(&title, &artist, &album, duration_secs);
         }
     }
+}
+
+fn flush_current_track(
+    shared_store: &SharedStore,
+    current: &Option<Song>,
+    cumulative_time: &mut f64,
+) {
+    if *cumulative_time > 0.0 {
+        if let Some(song) = current.as_ref() {
+            if let Some(song_id) = song.id {
+                let mut store = shared_store.lock().expect("StatsStore poisoned");
+                log::info!(
+                    "Flushing track {} ({song_id}) with time {}",
+                    song.hash,
+                    *cumulative_time
+                );
+                store
+                    .increase_time(song_id, *cumulative_time)
+                    .expect("Impossible to update time");
+            }
+        }
+    }
+    *cumulative_time = 0.0;
+}
+
+fn track_filter_reason(
+    title: &str,
+    artist: &str,
+    duration: &str,
+    url: &str,
+) -> Option<&'static str> {
+    if title.trim().is_empty() || artist.trim().is_empty() {
+        return Some("missing title or artist");
+    }
+
+    if title.to_ascii_lowercase().contains("advertisement") {
+        return Some("advertisement title");
+    }
+
+    let Ok(duration_micros) = duration.parse::<u64>() else {
+        return Some("invalid duration");
+    };
+    if duration_micros == 0 || duration_micros > 86_400_000_000 {
+        return Some("invalid duration");
+    }
+
+    if is_excluded_url(url) {
+        return Some("excluded media URL");
+    }
+
+    None
+}
+
+fn is_excluded_url(url: &str) -> bool {
+    let url = url.trim().to_ascii_lowercase();
+    let rest = url.split_once("://").map_or(url.as_str(), |(_, rest)| rest);
+    let (authority, path) = rest
+        .split_once('/')
+        .map_or((rest, ""), |(authority, path)| (authority, path));
+    let host = authority
+        .split(['?', '#'])
+        .next()
+        .unwrap_or("")
+        .rsplit('@')
+        .next()
+        .unwrap_or("")
+        .split(':')
+        .next()
+        .unwrap_or("")
+        .trim_end_matches('.');
+
+    let excluded_hosts = [
+        "web.telegram.org",
+        "reddit.com",
+        "redd.it",
+        "redditmedia.com",
+        "youtube.com"
+    ];
+    if excluded_hosts
+        .iter()
+        .any(|blocked| host == *blocked || host.ends_with(&format!(".{blocked}")))
+    {
+        return true;
+    }
+
+    let path = path.split(['?', '#']).next().unwrap_or("");
+    if path.split('/').any(|segment| segment == "tmp") {
+        return true;
+    }
+
+    let filename = path.rsplit('/').next().unwrap_or("");
+    let extension = filename.rsplit_once('.').map(|(_, ext)| ext).unwrap_or("");
+    matches!(
+        extension,
+        "mkv" | "mov" | "mp4" | "webm" | "avi" | "m4v" | "mpeg" | "mpg" | "flv" | "wmv" | "3gp"
+            | "tmp"
+    )
 }
 
 fn check_database(shared_store: Arc<Mutex<StatsStore>>, track_hash: String) -> Option<Song> {
@@ -277,6 +363,57 @@ fn pc_allmeta(player: &str) -> String {
     match out {
         Ok(o) => String::from_utf8_lossy(&o.stdout).trim().to_string(),
         Err(_) => "".into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{is_excluded_url, track_filter_reason};
+
+    #[test]
+    fn accepts_complete_song_metadata_without_a_url() {
+        assert_eq!(
+            track_filter_reason("Song", "Artist", "180000000", ""),
+            None
+        );
+    }
+
+    #[test]
+    fn rejects_incomplete_and_invalid_track_metadata() {
+        assert_eq!(
+            track_filter_reason("Voice message", "", "10000000", ""),
+            Some("missing title or artist")
+        );
+        assert_eq!(
+            track_filter_reason("Song", "Artist", "0", ""),
+            Some("invalid duration")
+        );
+        assert_eq!(
+            track_filter_reason("Song", "Artist", "not-a-duration", ""),
+            Some("invalid duration")
+        );
+        assert_eq!(
+            track_filter_reason("Song", "Artist", "86400000001", ""),
+            Some("invalid duration")
+        );
+    }
+
+    #[test]
+    fn rejects_advertisements_case_insensitively() {
+        assert_eq!(
+            track_filter_reason("ADVERTISEMENT: Try this", "Artist", "10000000", ""),
+            Some("advertisement title")
+        );
+    }
+
+    #[test]
+    fn excludes_video_paths_and_chat_or_reddit_hosts_without_substring_false_positives() {
+        assert!(is_excluded_url("https://media.example/song.mp4?source=player"));
+        assert!(is_excluded_url("https://web.telegram.org/a"));
+        assert!(is_excluded_url("https://old.reddit.com/r/music"));
+        assert!(!is_excluded_url("https://example.com/song.mp3?next=.mp4"));
+        assert!(!is_excluded_url("https://notreddit.com/song.mp3"));
+        assert!(is_excluded_url("file:///tmp/audio"));
     }
 }
 

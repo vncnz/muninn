@@ -57,10 +57,8 @@ The project has been re-engineered into a decoupled architecture to improve effi
   - ~~Send lyrics to gui on connection too~~
 - ~~GUI: set better defaults for graphics: a longer timespan and a 7-days bucket size~~
 - ~~GUI: New heatmap visualization~~
-- GUI: Add the ability to reset a song counter or ignore (or hide) a song/artist
-- GUI: add click event to entire timespan element, on click set the closest bound
+- ~~GUI: Add the ability to delete a song/artist~~
 - DAEMON: Ignore "A site is playing media"
-- SQL: In graph view with multi-day buckets, cumulate data on the end of each one and not on the start
 - Separated lyrics for different-length versions of the same song?
 - DAEMON: Don't send last lyrics if not playing
 - DAEMON: Ignore whatsapp, telegram and every streaming without artist
