@@ -61,22 +61,21 @@ The project has been re-engineered into a decoupled architecture to improve effi
 - DAEMON: Ignore "A site is playing media"
 - Separated lyrics for different-length versions of the same song?
 - DAEMON: Don't send last lyrics if not playing
-- DAEMON: Ignore whatsapp, telegram and every streaming without artist
-- DAEMON: Flush current song when closing daemon?
-- DAEMON: Wait 30s before lyrics downloading at the first time
-- DAEMON: Wait 60s before lyrics writing on db at the first time
+- ~~DAEMON: Ignore telegram and every streaming without artist~~
+- DAEMON: Wait 30s before lyrics downloading at the first time?
+- DAEMON: Wait 60s before lyrics writing on db at the first time?
 - DAEMON: Fix song length even after the first event of a song playing
-- GUI: Make filters resistent to stats type change
-- DAEMON: Exclude plays without an artist
+- ~~DAEMON: Exclude plays without an artist~~
 - GUI: Add search feature (by title, by artist, etc.)
 - GUI: Collapse songs belonging to multiple albums when reading statistics from the database?
-- GUI: Add the ability to merge one song listening time into another
+- GUI: Add the ability to merge one song listening time into another?
+- DAEMON: Flush current song when closing daemon?
 
 ## Known bugs
 
-- Error in stats loading for songs/artists plot if database is empty:
-thread 'main' (125738) panicked at gui/src-tauri/src/lib.rs:21:31:
-Failed to get first date: InvalidColumnType(0, "min(day)", Null)
+- ~~Error in stats loading for songs/artists plot if database is empty:~~
+~~thread 'main' (125738) panicked at gui/src-tauri/src/lib.rs:21:31:~~
+~~Failed to get first date: InvalidColumnType(0, "min(day)", Null)~~ Fixed
 
 ## Recommended IDE Setup
 
