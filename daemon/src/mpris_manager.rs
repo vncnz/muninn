@@ -142,7 +142,7 @@ impl MprisManager {
             };
 
             if let Some(reason) = track_filter_reason(title, artist, length, url) {
-                log::debug!("Skipping MPRIS item ({reason}): {title}");
+                log::debug!("Skipping MPRIS item ({reason}): {title} / {artist} / {length} / {url}");
                 flush_current_track(&self.shared_store, &current, &mut cumulative_time);
                 current = None;
                 last_position = -1.0;
