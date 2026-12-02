@@ -5,7 +5,8 @@ export type SongInfo = {
   artists: Artist[],
   album: String,
   length: number,
-  listened_time: number
+  listened_time: number,
+  genre?: string | null
 }
 
 export type Artist = {

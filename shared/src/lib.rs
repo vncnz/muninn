@@ -106,6 +106,7 @@ pub struct Song {
     pub length: i32,
     pub artists: Option<Vec<Artist>>,
     pub listened_time: f64,
+    pub genre: Option<String>,
     // pub songtype: SongType // TODO: use this field in the constructor and for logic
 }
 
@@ -143,7 +144,8 @@ impl Song {
                 artists: if artist.len() > 0 { Some(artists) } else { None },
                 album,
                 length: len_secs as i32,
-                listened_time: 0.0
+                listened_time: 0.0,
+                genre: None,
                 // songtype
             })
         }

@@ -12,7 +12,7 @@ pub struct StatsStore {
     conn: rusqlite::Connection,
 }
 
-const CURRENT_DB_VERSION: i32 = 10;
+const CURRENT_DB_VERSION: i32 = 11;
 impl StatsStore {
     pub fn new(app_dir: &Path) -> rusqlite::Result<Self> {
         // let conn = Connection::open_in_memory()?;
@@ -45,6 +45,10 @@ impl StatsStore {
             if version < 10 {
                 StatsStore::apply10changes(&conn)?;
                 log::warn!("Upgraded to v10");
+            }
+            if version < 11 {
+                StatsStore::apply11changes(&conn)?;
+                log::warn!("Upgraded to v11");
             }
             conn.execute(
                 &format!("PRAGMA user_version = {};", CURRENT_DB_VERSION),
@@ -84,7 +88,8 @@ impl StatsStore {
                     hash TEXT UNIQUE NOT NULL,
                     title TEXT NOT NULL,
                     album TEXT NOT NULL,
-                    length INTEGER NOT NULL
+                    length INTEGER NOT NULL,
+                    genre TEXT
                 );
 
                 CREATE TABLE artists (
@@ -134,16 +139,84 @@ impl StatsStore {
     }
 
     fn apply10changes(conn: &Connection) -> rusqlite::Result<()> {
-        conn.execute_batch("
+        conn.execute_batch(r#"
             CREATE TABLE lyrics (
                 song_id INTEGER PRIMARY KEY,
-                content TEXT NOT NULL,       -- Serialized lyrics as JSON
+                content TEXT NOT NULL,
                 is_synced BOOLEAN,
                 last_updated DATETIME DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY(song_id) REFERENCES songs(id) ON DELETE CASCADE
             );
-        ")?;
+        "#)?;
         Ok(())
+    }
+
+    fn apply11changes(conn: &Connection) -> rusqlite::Result<()> {
+        let has_genre: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM pragma_table_info('songs') WHERE name = 'genre'",
+            [],
+            |row| row.get(0),
+        )?;
+        if has_genre == 0 {
+            conn.execute("ALTER TABLE songs ADD COLUMN genre TEXT", [])?;
+        }
+        Ok(())
+    }
+
+    pub fn set_song_genre(&mut self, song_id: i32, genre: &str) -> Result<()> {
+        self.conn.execute(
+            "UPDATE songs SET genre = ?1 WHERE id = ?2",
+            params![genre, song_id],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_songs_without_genre(&self, limit: i32) -> Result<Vec<Song>> {
+        let mut stmt = self.conn.prepare(
+            r#"
+            SELECT s.id, s.hash, s.title, s.album, s.length
+            FROM songs s
+            WHERE s.genre IS NULL
+            ORDER BY s.id
+            LIMIT ?
+            "#,
+        )?;
+        let rows = stmt.query_map([limit], |row| {
+            Ok(Song {
+                id: Some(row.get(0)?),
+                hash: row.get(1)?,
+                title: row.get(2)?,
+                album: row.get(3)?,
+                length: row.get(4)?,
+                artists: None,
+                listened_time: 0.0,
+                genre: None,
+            })
+        })?;
+
+        let mut songs = Vec::new();
+        for song in rows {
+            let mut song = song?;
+            let mut artist_stmt = self.conn.prepare(
+                r#"
+                SELECT a.id, a.name
+                FROM artists a
+                JOIN song_artists sa ON sa.artist_id = a.id
+                WHERE sa.song_id = ?
+                ORDER BY a.name
+                "#,
+            )?;
+            let artists = artist_stmt.query_map([song.id.unwrap_or(0)], |row| {
+                Ok(Artist {
+                    id: Some(row.get(0)?),
+                    name: row.get(1)?,
+                })
+            })?;
+            let artists = artists.collect::<Result<Vec<_>>>()?;
+            song.artists = (!artists.is_empty()).then_some(artists);
+            songs.push(song);
+        }
+        Ok(songs)
     }
 
     pub fn get_lyrics_by_song_id(&self, song_id: i32) -> Result<(String, bool)> {
@@ -220,6 +293,7 @@ impl StatsStore {
                 s.title,
                 s.album,
                 s.length,
+                s.genre,
                 -- s.listened_time,
                 a.id,
                 a.name
@@ -246,11 +320,12 @@ impl StatsStore {
                     length: row.get(4)?,
                     listened_time: 0.0,
                     artists: None,
+                    genre: row.get(5)?,
                 });
             }
 
-            let artist_id: Option<i32> = row.get(5)?;
-            let artist_name: Option<String> = row.get(6)?;
+            let artist_id: Option<i32> = row.get(6)?;
+            let artist_name: Option<String> = row.get(7)?;
 
             if let (Some(id), Some(name)) = (artist_id, artist_name) {
                 artists.push(Artist {
@@ -340,6 +415,7 @@ impl StatsStore {
             album: song.album.clone(),
             length: song.length,
             listened_time: 0.0,
+            genre: song.genre.clone(),
             artists: if artists_with_id.is_empty() {
                 None
             } else {
@@ -419,6 +495,7 @@ impl StatsStore {
                 s.title,
                 s.album,
                 s.length,
+                s.genre,
                 ts.listened_time,
                 a.id AS artist_id,
                 a.name AS artist_name
@@ -462,8 +539,9 @@ impl StatsStore {
                     title: row.get(2)?,
                     album: row.get(3)?,
                     length: row.get(4)?,
-                    listened_time: row.get(5)?,
+                    listened_time: row.get(6)?,
                     artists: Some(Vec::new()),
+                    genre: row.get(5)?,
                 };
                 songs.push(song);
                 let pos = songs.len() - 1;
@@ -476,7 +554,7 @@ impl StatsStore {
             if artist_id.is_some() {
                 let artist = Artist {
                     id: artist_id,
-                    name: row.get(7)?,
+                    name: row.get(8)?,
                 };
                 songs[song_pos].artists.as_mut().unwrap().push(artist);
             }
@@ -1042,7 +1120,7 @@ ORDER BY ld.day ASC;
         let stop = results.len()-1;
         results[0].cumulative_time = results[0].point_time;
         for i in 0..stop {
-            results[i+1].cumulative_time = results[i].cumulative_time + results[i].point_time;
+            results[i+1].cumulative_time = results[i].cumulative_time + results[i+1].point_time;
         }
 
         results.reverse(); */
@@ -1075,6 +1153,7 @@ mod tests {
         StatsStore::recreate_database(&conn).unwrap();
         StatsStore::apply9changes(&conn).unwrap();
         StatsStore::apply10changes(&conn).unwrap();
+        StatsStore::apply11changes(&conn).unwrap();
         StatsStore { conn }
     }
 

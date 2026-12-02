@@ -14,6 +14,7 @@ use crate::sock::start_socket_dispatcher;
 use crate::utils::LrcQuery;
 use crate::utils::fetch_synced_lyrics;
 use crate::utils::setup_logging;
+use crate::utils::fetch_musicbrainz_genre;
 
 mod utils;
 
@@ -42,6 +43,10 @@ fn main() {
 
     let db_path = expand_tilde(Path::new("~/.local/share/com.vncnz.muninn/stats.sqlite"));
     let store: SharedStore = Arc::new(Mutex::new(StatsStore::new(&db_path).expect("Impossible to create database")));
+
+    let genre_store = store.clone();
+    std::thread::spawn(move || backfill_genres(genre_store));
+
     let store2 = store.clone();
     let (tx_playing, rx_playing): (Sender<SongPlaying>, Receiver<SongPlaying>) = mpsc::channel();
 
@@ -62,6 +67,91 @@ struct SharedState {
     last_lyrics: Option<String>,
 }
 
+fn backfill_genres(store: SharedStore) {
+    let mut processed_ids = std::collections::HashSet::new();
+
+    loop {
+        let songs = {
+            let guard = store.lock().unwrap();
+            match guard.get_songs_without_genre(10) {
+                Ok(songs) => songs,
+                Err(err) => {
+                    log::warn!("Unable to read songs for genre backfill: {err}");
+                    return;
+                }
+            }
+        };
+
+        if songs.is_empty() {
+            break;
+        }
+
+        for song in songs {
+            let Some(song_id) = song.id else {
+                continue;
+            };
+            if processed_ids.contains(&song_id) {
+                continue;
+            }
+
+            let artists = song.artists
+                .unwrap_or_default()
+                .into_iter()
+                .map(|artist| artist.name)
+                .collect::<Vec<_>>();
+
+            match fetch_musicbrainz_genre(&song.title, &artists) {
+                Ok(Some(genre)) => {
+                    if let Err(err) = store.lock().unwrap().set_song_genre(song_id, &genre) {
+                        log::warn!("Unable to store genre for song {song_id}: {err}");
+                    } else {
+                        log::info!("Stored genre '{genre}' for song {song_id}");
+                    }
+                }
+                Ok(None) => log::debug!("No MusicBrainz genre found for {}", song.title),
+                Err(err) => log::warn!("MusicBrainz genre lookup failed for {}: {err:#}", song.title),
+            }
+
+            processed_ids.insert(song_id);
+
+            std::thread::sleep(std::time::Duration::from_secs(5));
+        }
+
+        std::thread::sleep(std::time::Duration::from_secs(3_600));
+    }
+}
+
+fn fetch_genre_for_played_song(store: SharedStore, song: shared::Song) {
+    let Some(song_id) = song.id else { return };
+
+    let already_filled = {
+        let guard = store.lock().unwrap();
+        guard.get_song_by_id(song_id)
+            .ok()
+            .flatten()
+            .and_then(|song| song.genre)
+            .is_some()
+    };
+    if already_filled { return; }
+
+    let artists = song.artists.unwrap_or_default()
+        .into_iter()
+        .map(|artist| artist.name)
+        .collect::<Vec<_>>();
+
+    match fetch_musicbrainz_genre(&song.title, &artists) {
+        Ok(Some(genre)) => {
+            if let Err(err) = store.lock().unwrap().set_song_genre(song_id, &genre) {
+                log::warn!("Unable to store genre for song {song_id}: {err}");
+            } else {
+                log::info!("Stored genre '{genre}' for song {song_id}");
+            }
+        }
+        Ok(None) => log::debug!("No MusicBrainz genre found for {}", song.title),
+        Err(err) => log::warn!("MusicBrainz genre lookup failed for {}: {err:#}", song.title),
+    }
+}
+
 fn daemon_loop (rx_playing: Receiver<SongPlaying>, store2: Arc<Mutex<StatsStore>>, tx: Option<Sender<String>>, shared_state: Arc<Mutex<SharedState>>) {
     let mut last_song_id: Option<i32> = None;
     
@@ -74,6 +164,10 @@ fn daemon_loop (rx_playing: Receiver<SongPlaying>, store2: Arc<Mutex<StatsStore>
             let changed = song.metadata.id != last_song_id;
             last_song_id = song.metadata.id;
             if changed {
+                let genre_store = store2.clone();
+                let genre_song = song.metadata.clone();
+                std::thread::spawn(move || fetch_genre_for_played_song(genre_store, genre_song));
+
                 if !send_string_to_socket("lyrics".to_string(), "".to_string(), tx.clone().unwrap().clone()) {
                     // Nothing
                 }

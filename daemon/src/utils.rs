@@ -80,6 +80,62 @@ pub struct LrcQuery<'a> {
     pub duration: u32,
 }
 
+#[derive(Deserialize, Debug)]
+struct MusicBrainzSearchResponse {
+    recordings: Vec<MusicBrainzRecording>,
+}
+
+#[derive(Deserialize, Debug)]
+struct MusicBrainzRecording {
+    #[serde(default)]
+    genres: Vec<MusicBrainzCountedName>,
+    #[serde(default)]
+    tags: Vec<MusicBrainzCountedName>,
+}
+
+#[derive(Deserialize, Debug)]
+struct MusicBrainzCountedName {
+    name: String,
+    #[serde(default)]
+    count: i32,
+}
+
+pub fn fetch_musicbrainz_genre(title: &str, artists: &[String]) -> Result<Option<String>> {
+    let artist = artists.join(" ");
+    let query = format!("recording:\"{title}\" AND artist:\"{artist}\"");
+    let client = Client::builder()
+        .user_agent("Muninn/1.0 (https://github.com/vncnz/muninn)")
+        .build()?;
+
+    let response = client
+        .get("https://musicbrainz.org/ws/2/recording/")
+        .query(&[("query", query), ("fmt", "json".to_string()), ("limit", "10".to_string())])
+        .send()
+        .context("MusicBrainz request error")?
+        .error_for_status()
+        .context("MusicBrainz returned an HTTP error")?;
+
+    let data: MusicBrainzSearchResponse = response
+        .json()
+        .context("Error parsing MusicBrainz JSON")?;
+
+    let mut genres: Vec<(i32, String)> = Vec::new();
+    for recording in &data.recordings {
+        for genre in recording.genres.iter().chain(&recording.tags) {
+            let name = genre.name.trim();
+            if !name.is_empty() {
+                genres.push((genre.count, name.to_lowercase()));
+            }
+        }
+    }
+
+    genres.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    Ok(genres
+        .first()
+        .map(|(_, name)| name.trim().to_string())
+        .filter(|name| !name.is_empty()))
+}
+
 pub fn fetch_synced_lyrics(query: LrcQuery) -> Result<String> {
     let client = Client::builder()
         .user_agent("Muninn/1.0 (vncnz on GitHub)") 
