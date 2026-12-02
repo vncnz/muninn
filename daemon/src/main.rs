@@ -69,6 +69,7 @@ struct SharedState {
 
 fn backfill_genres(store: SharedStore) {
     let mut processed_ids = std::collections::HashSet::new();
+    std::thread::sleep(std::time::Duration::from_secs(60));
 
     loop {
         let songs = {
@@ -117,7 +118,7 @@ fn backfill_genres(store: SharedStore) {
             std::thread::sleep(std::time::Duration::from_secs(5));
         }
 
-        std::thread::sleep(std::time::Duration::from_secs(3_600));
+        std::thread::sleep(std::time::Duration::from_secs(300));
     }
 }
 
