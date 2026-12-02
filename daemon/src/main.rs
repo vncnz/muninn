@@ -96,10 +96,12 @@ fn backfill_genres(store: SharedStore) {
         for song in songs {
             let Some(song_id) = song.id else {
                 song_skip += 1;
+                log::info!("Backfill progress: {}/{} (success: {}, fail: {}, skip: {}, not found: {})", processed_ids.len(), song_count, song_success, song_fail, song_skip, song_not_found);
                 continue;
             };
             if processed_ids.contains(&song_id) {
                 song_skip += 1;
+                log::info!("Backfill progress: {}/{} (success: {}, fail: {}, skip: {}, not found: {})", processed_ids.len(), song_count, song_success, song_fail, song_skip, song_not_found);
                 continue;
             }
 
@@ -117,19 +119,19 @@ fn backfill_genres(store: SharedStore) {
                     } else {
                         log::info!("Stored genre '{genre}' for song {} ({song_id})", song.title);
                         song_success += 1;
+                        processed_ids.insert(song_id);
                     }
                 }
                 Ok(None) => {
                     log::debug!("No MusicBrainz genre found for {}", song.title);
                     song_not_found += 1;
+                    processed_ids.insert(song_id);
                 }
                 Err(err) => {
                     log::warn!("MusicBrainz genre lookup failed for {}: {err:#}", song.title);
                     song_fail += 1;
                 }
             }
-
-            processed_ids.insert(song_id);
 
             log::info!("Backfill progress: {}/{} (success: {}, fail: {}, skip: {}, not found: {})", processed_ids.len(), song_count, song_success, song_fail, song_skip, song_not_found);
 
