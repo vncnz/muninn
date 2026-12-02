@@ -100,8 +100,31 @@ struct MusicBrainzCountedName {
     count: i32,
 }
 
+fn clean_musicbrainz_title(title: &str) -> String {
+    let mut cleaned = String::new();
+    let mut annotation_depth = 0;
+
+    for character in title.chars() {
+        match character {
+            '(' | '[' => annotation_depth += 1,
+            ')' | ']' if annotation_depth > 0 => annotation_depth -= 1,
+            ')' | ']' => {}
+            _ if annotation_depth == 0 => cleaned.push(character),
+            _ => {}
+        }
+    }
+
+    let cleaned = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
+    if cleaned.is_empty() {
+        title.trim().to_string()
+    } else {
+        cleaned
+    }
+}
+
 pub fn fetch_musicbrainz_genre(title: &str, artists: &[String]) -> Result<Option<String>> {
     let artist = artists.join(" ");
+    let title = clean_musicbrainz_title(title);
     let query = format!("recording:\"{title}\" AND artist:\"{artist}\"");
     let client = Client::builder()
         .user_agent("Muninn/1.0 (https://github.com/vncnz/muninn)")
@@ -134,6 +157,32 @@ pub fn fetch_musicbrainz_genre(title: &str, artists: &[String]) -> Result<Option
         .first()
         .map(|(_, name)| name.trim().to_string())
         .filter(|name| !name.is_empty()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::clean_musicbrainz_title;
+
+    #[test]
+    fn removes_parenthetical_and_bracketed_title_annotations() {
+        assert_eq!(
+            clean_musicbrainz_title("Song Title (feat. Someone) [Remastered]"),
+            "Song Title"
+        );
+    }
+
+    #[test]
+    fn removes_nested_annotations_and_normalizes_whitespace() {
+        assert_eq!(
+            clean_musicbrainz_title("Song (Live (2024)) Version"),
+            "Song Version"
+        );
+    }
+
+    #[test]
+    fn falls_back_to_original_when_title_is_only_an_annotation() {
+        assert_eq!(clean_musicbrainz_title("(feat. Someone)"), "(feat. Someone)");
+    }
 }
 
 pub fn fetch_synced_lyrics(query: LrcQuery) -> Result<String> {

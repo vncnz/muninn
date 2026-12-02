@@ -99,6 +99,12 @@ function App() {
     []
   )
 
+  const loadGenreStats = useCallback(
+    (from: number, _to: number, limit: number) =>
+      invoke("get_top_genres", { from, limit }) as Promise<AlbumStat[]>,
+    []
+  )
+
   const filterSongs = (item: songStatTable, query: string) => {
     return item.title.toLowerCase().indexOf(query) > -1 ||
            item.album.toLowerCase().indexOf(query) > -1 ||
@@ -153,6 +159,14 @@ function App() {
       refreshLabel="Refresh Album Stats"
       key='album'
     />
+  } else if (groupType == 'genre') {
+    currentTab = <StatsGeneric<AlbumStat>
+      loadFn={loadGenreStats}
+      Row={({ item, max, idd }) => <StatsAlbumRow album={item} max={max} idd={idd} />}
+      getValue={(a) => a.listened_time}
+      refreshLabel="Refresh Genre Stats"
+      key='genre'
+    />
   }
 
   let mainTab = null
@@ -168,6 +182,7 @@ function App() {
                   <a onClick={() => { selectTab('song') }} className={groupType === 'song' ? 'active' : ''}>By song</a>
                   <a onClick={() => { selectTab('artist') }} className={groupType === 'artist' ? 'active' : ''}>By artist</a>
                   <a onClick={() => { selectTab('album') }} className={groupType === 'album' ? 'active' : ''}>By album</a>
+                  <a onClick={() => { selectTab('genre') }} className={groupType === 'genre' ? 'active' : ''}>By genre</a>
                 </div>
                 {currentTab}
               </div>

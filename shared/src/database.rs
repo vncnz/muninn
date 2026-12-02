@@ -177,7 +177,7 @@ impl StatsStore {
             SELECT s.id, s.hash, s.title, s.album, s.length
             FROM songs s
             WHERE s.genre IS NULL
-            ORDER BY s.id
+            ORDER BY RANDOM()
             LIMIT ?
             "#,
         )?;
@@ -652,6 +652,46 @@ impl StatsStore {
         if let Ok(albums) = albums {
             for album in albums {
                 if let Ok(s) = album {
+                    results.push(s);
+                }
+            }
+        }
+        results
+    }
+
+    // Returns top genres based on listened time, aggregated by genre
+    // Reuse AlbumStats struct for simplicity, even though it doesn't represent an album
+    pub fn get_top_genres(&self, from: i32, limit: i32) -> Vec<AlbumStats> {
+        let _time = TimeOfScope::new("get_top_genres");
+        let to = 0;
+
+        let mut results = Vec::new();
+        let mut stmt = self.conn.prepare(&format!("
+            SELECT
+                s.genre,
+                SUM(d.listened_time) AS total_listened_time
+            FROM (
+                SELECT song_id, SUM(seconds) AS listened_time
+                FROM listening_days
+                WHERE day >= date('now', '{from} days', 'localtime') and day <= date('now', '{to} days', 'localtime')
+                GROUP BY song_id
+            ) d
+            JOIN songs s ON s.id = d.song_id
+            GROUP BY s.genre
+            ORDER BY total_listened_time DESC
+            LIMIT 0,{limit}
+        ")).expect("prepare ko");
+        let genres = stmt.query_map([], |row| {
+            Ok(AlbumStats {
+                name: row.get(0).unwrap_or("Unknown".to_string()),
+                artists: String::new(),
+                listened_time: row.get(1).expect("sum_time in query")
+            })
+        });
+
+        if let Ok(genres) = genres {
+            for genre in genres {
+                if let Ok(s) = genre {
                     results.push(s);
                 }
             }

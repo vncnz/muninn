@@ -69,12 +69,12 @@ struct SharedState {
 
 fn backfill_genres(store: SharedStore) {
     let mut processed_ids = std::collections::HashSet::new();
-    std::thread::sleep(std::time::Duration::from_secs(60));
+    std::thread::sleep(std::time::Duration::from_secs(10));
 
     loop {
         let songs = {
             let guard = store.lock().unwrap();
-            match guard.get_songs_without_genre(10) {
+            match guard.get_songs_without_genre(500) {
                 Ok(songs) => songs,
                 Err(err) => {
                     log::warn!("Unable to read songs for genre backfill: {err}");
@@ -87,11 +87,19 @@ fn backfill_genres(store: SharedStore) {
             break;
         }
 
+        let song_count = songs.len();
+        let mut song_success = 0;
+        let mut song_fail = 0;
+        let mut song_skip = 0;
+        let mut song_not_found = 0;
+
         for song in songs {
             let Some(song_id) = song.id else {
+                song_skip += 1;
                 continue;
             };
             if processed_ids.contains(&song_id) {
+                song_skip += 1;
                 continue;
             }
 
@@ -105,20 +113,30 @@ fn backfill_genres(store: SharedStore) {
                 Ok(Some(genre)) => {
                     if let Err(err) = store.lock().unwrap().set_song_genre(song_id, &genre) {
                         log::warn!("Unable to store genre for song {song_id}: {err}");
+                        song_fail += 1;
                     } else {
-                        log::info!("Stored genre '{genre}' for song {song_id}");
+                        log::info!("Stored genre '{genre}' for song {} ({song_id})", song.title);
+                        song_success += 1;
                     }
                 }
-                Ok(None) => log::debug!("No MusicBrainz genre found for {}", song.title),
-                Err(err) => log::warn!("MusicBrainz genre lookup failed for {}: {err:#}", song.title),
+                Ok(None) => {
+                    log::debug!("No MusicBrainz genre found for {}", song.title);
+                    song_not_found += 1;
+                }
+                Err(err) => {
+                    log::warn!("MusicBrainz genre lookup failed for {}: {err:#}", song.title);
+                    song_fail += 1;
+                }
             }
 
             processed_ids.insert(song_id);
 
-            std::thread::sleep(std::time::Duration::from_secs(5));
+            log::info!("Backfill progress: {}/{} (success: {}, fail: {}, skip: {}, not found: {})", processed_ids.len(), song_count, song_success, song_fail, song_skip, song_not_found);
+
+            std::thread::sleep(std::time::Duration::from_secs(3));
         }
 
-        std::thread::sleep(std::time::Duration::from_secs(300));
+        std::thread::sleep(std::time::Duration::from_secs(20));
     }
 }
 

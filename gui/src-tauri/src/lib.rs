@@ -70,6 +70,12 @@ fn get_top_albums(store: tauri::State<'_, SharedStore>, from: i32, limit: i32) -
 }
 
 #[tauri::command]
+fn get_top_genres(store: tauri::State<'_, SharedStore>, from: i32, limit: i32) -> Result<Vec<AlbumStats>, String> {
+    let store = store.lock().expect("StatsStore poisoned");
+    Ok(store.get_top_genres(from, limit))
+}
+
+#[tauri::command]
 fn get_songs_history(store: tauri::State<'_, SharedStore>, from: i32, to: i32, limit: i32, step: i32) -> Result<Vec<SongHistoryStats>, String> {
     let store = store.lock().expect("StatsStore poisoned");
     Ok(store.get_songs_history(from, to, limit, step))
@@ -197,7 +203,7 @@ pub fn run() {
             Ok(())
         })
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![get_stats, get_first_date, get_stats_all, get_top_artists, delete_artist, delete_song, get_top_albums, get_songs_history, get_artists_history, get_songs_history_cumulative, get_songs_by_id, get_artists_history_cumulative, set_position, get_artists_heatmap])
+        .invoke_handler(tauri::generate_handler![get_stats, get_first_date, get_stats_all, get_top_artists, delete_artist, delete_song, get_top_albums, get_top_genres, get_songs_history, get_artists_history, get_songs_history_cumulative, get_songs_by_id, get_artists_history_cumulative, set_position, get_artists_heatmap])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
