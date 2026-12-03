@@ -8,44 +8,6 @@ use crate::{SharedStore, SongPlaying};
 use shared::database::StatsStore;
 use shared::Song;
 
-// const MAX_VALID_LENGTH_SECS: f64 = 86400.0;
-// const MIN_TIME_TO_SAVE_SECS: f64 = 10.0;
-
-
-
-/* impl SongInfo {
-    fn new (evt: String) -> Option<SongInfo> {
-        // let parts = evt.split("\x1F").collect::<Vec<&str>>();
-        let values: Vec<String> = evt
-            .split('\x1F')
-            .map(|s| s.to_string())
-            .collect();
-
-        if values.len() == 4 {
-            let [title, artist, album, length] =
-                values.try_into().expect("exactly 4 fields expected");
-            let length = if let Ok(l) = length.parse::<i64>() { l } else { i64::MAX };
-            let len_secs = (length as f64) / 1000.0 / 1000.0;
-
-            return Some(SongInfo {
-                key: format!("{}\x1F{}\x1F{}", title, artist, album),
-                title,
-                artist,
-                album,
-                len_secs
-            })
-        }
-        None
-    }
-} */
-/* impl PartialEq for SongInfo {
-    fn eq(&self, other: &Self) -> bool {
-        self.key == other.key
-    }
-} */
-
-
-
 pub struct MprisManager {
     shared_store: std::sync::Arc<std::sync::Mutex<StatsStore>>
 }
