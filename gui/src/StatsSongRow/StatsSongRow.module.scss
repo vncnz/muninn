@@ -18,6 +18,10 @@
     .album {
         opacity: .7;
     }
+    .genre {
+        opacity: 1;
+        color: var(--accent-1);
+    }
     .artist_album {
         white-space: nowrap;
         overflow: hidden;

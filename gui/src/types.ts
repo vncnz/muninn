@@ -37,6 +37,7 @@ export type songStat = {
 }
 
 export type songStatTable = {
+  genre: String | null,
   id: number,
   title: String,
   artists: Artist[],

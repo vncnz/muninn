@@ -41,7 +41,12 @@ export function StatsSongRow({
                 </div>
                 <div className={classes.title}>{song.title}</div>
                 <div className={classes.artist_album}>
-                    <span className={classes.artist}>{artistsToString(song.artists)}</span><span className={classes.album}>&nbsp;/&nbsp;{song.album}</span></div>
+                    <span className={classes.artist}>{artistsToString(song.artists)}</span>
+                    <span className={classes.album}>&nbsp;/&nbsp;{song.album}</span>
+                    { song.genre && (
+                        <span className={classes.genre}>&nbsp;/&nbsp;{song.genre}</span>
+                    ) }
+                </div>
             </div>
         </ContextMenu>
     )

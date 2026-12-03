@@ -106,9 +106,10 @@ function App() {
   )
 
   const filterSongs = (item: songStatTable, query: string) => {
-    return item.title.toLowerCase().indexOf(query) > -1 ||
+    return !!(item.title.toLowerCase().indexOf(query) > -1 ||
            item.album.toLowerCase().indexOf(query) > -1 ||
-           item.artists.some(a => a.name.toLowerCase().indexOf(query) > -1)
+           item.artists.some(a => a.name.toLowerCase().indexOf(query) > -1) ||
+           (item.genre && item.genre.toLowerCase().indexOf(query) > -1))
   }
   const filterArtists = (item: ArtistStat, query: string) => {
     return item.name.toLowerCase().indexOf(query) > -1
