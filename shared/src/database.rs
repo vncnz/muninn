@@ -12,7 +12,7 @@ pub struct StatsStore {
     conn: rusqlite::Connection,
 }
 
-const CURRENT_DB_VERSION: i32 = 11;
+const CURRENT_DB_VERSION: i32 = 12;
 impl StatsStore {
     pub fn new(app_dir: &Path) -> rusqlite::Result<Self> {
         // let conn = Connection::open_in_memory()?;
@@ -49,6 +49,10 @@ impl StatsStore {
             if version < 11 {
                 StatsStore::apply11changes(&conn)?;
                 log::warn!("Upgraded to v11");
+            }
+            if version < 12 {
+                StatsStore::apply12changes(&conn)?;
+                log::warn!("Upgraded to v12");
             }
             conn.execute(
                 &format!("PRAGMA user_version = {};", CURRENT_DB_VERSION),
@@ -160,6 +164,43 @@ impl StatsStore {
         if has_genre == 0 {
             conn.execute("ALTER TABLE songs ADD COLUMN genre TEXT", [])?;
         }
+        Ok(())
+    }
+
+    fn apply12changes(conn: &Connection) -> rusqlite::Result<()> {
+        // Cleanup legacy artistless songs (orphans)
+        conn.execute_batch(r#"
+            DELETE FROM listening_days
+            WHERE song_id IN (
+                SELECT s.id
+                FROM songs s
+                LEFT JOIN song_artists sa ON sa.song_id = s.id
+                WHERE sa.song_id IS NULL
+            );
+
+            DELETE FROM lyrics
+            WHERE song_id IN (
+                SELECT s.id
+                FROM songs s
+                LEFT JOIN song_artists sa ON sa.song_id = s.id
+                WHERE sa.song_id IS NULL
+            );
+
+            DELETE FROM song_artists
+            WHERE song_id IN (
+                SELECT s.id
+                FROM songs s
+                LEFT JOIN song_artists sa ON sa.song_id = s.id
+                WHERE sa.song_id IS NULL
+            );
+
+            DELETE FROM songs
+            WHERE id NOT IN (SELECT DISTINCT song_id FROM song_artists);
+
+            DELETE FROM artists
+            WHERE name IS NULL OR trim(name) = ''
+               OR id NOT IN (SELECT DISTINCT artist_id FROM song_artists);
+        "#)?;
         Ok(())
     }
 
@@ -328,10 +369,13 @@ impl StatsStore {
             let artist_name: Option<String> = row.get(7)?;
 
             if let (Some(id), Some(name)) = (artist_id, artist_name) {
-                artists.push(Artist {
-                    id: Some(id),
-                    name,
-                });
+                let name = name.trim();
+                if !name.is_empty() {
+                    artists.push(Artist {
+                        id: Some(id),
+                        name: name.to_string(),
+                    });
+                }
             }
         }
 
@@ -346,6 +390,23 @@ impl StatsStore {
     }
 
     pub fn insert_song(& mut self, song: &Song) -> Result<Song> {
+        let artists = song.artists.as_ref().map(|artists| {
+            let mut names: Vec<String> = Vec::new();
+            for artist in artists {
+                let name = artist.name.trim();
+                if !name.is_empty() && !names.iter().any(|existing| existing.eq_ignore_ascii_case(name)) {
+                    names.push(name.to_string());
+                }
+            }
+            names
+        }).unwrap_or_default();
+
+        if artists.is_empty() {
+            return Err(rusqlite::Error::InvalidParameterName(
+                "A song must have at least one non-empty artist".to_string(),
+            ));
+        }
+
         let tx = self.conn.transaction()?;
 
         // Insert song
@@ -367,42 +428,40 @@ impl StatsStore {
         // Insert artists (if any) and collect IDs
         let mut artists_with_id = Vec::new();
 
-        if let Some(artists) = &song.artists {
-            for artist in artists {
-                // Insert artist if missing
-                tx.execute(
-                    r#"
-                    INSERT INTO artists (name)
-                    VALUES (?)
-                    ON CONFLICT(name) DO NOTHING
-                    "#,
-                    params![artist.name],
-                )?;
+        for artist_name in artists {
+            // Insert artist if missing
+            tx.execute(
+                r#"
+                INSERT INTO artists (name)
+                VALUES (?)
+                ON CONFLICT(name) DO NOTHING
+                "#,
+                params![artist_name],
+            )?;
 
-                // Retrieve artist id
-                let artist_id: i32 = tx.query_row(
-                    r#"
-                    SELECT id FROM artists WHERE name = ?
-                    "#,
-                    params![artist.name],
-                    |row| row.get(0),
-                )?;
+            // Retrieve artist id
+            let artist_id: i32 = tx.query_row(
+                r#"
+                SELECT id FROM artists WHERE name = ?
+                "#,
+                params![artist_name],
+                |row| row.get(0),
+            )?;
 
-                // Insert association
-                tx.execute(
-                    r#"
-                    INSERT INTO song_artists (song_id, artist_id)
-                    VALUES (?, ?)
-                    ON CONFLICT DO NOTHING
-                    "#,
-                    params![song_id, artist_id],
-                )?;
+            // Insert association
+            tx.execute(
+                r#"
+                INSERT INTO song_artists (song_id, artist_id)
+                VALUES (?, ?)
+                ON CONFLICT DO NOTHING
+                "#,
+                params![song_id, artist_id],
+            )?;
 
-                artists_with_id.push(Artist {
-                    id: Some(artist_id),
-                    name: artist.name.clone(),
-                });
-            }
+            artists_with_id.push(Artist {
+                id: Some(artist_id),
+                name: artist_name,
+            });
         }
 
         tx.commit()?;
@@ -549,14 +608,17 @@ impl StatsStore {
                 pos
             };
 
-            // Artist may be NULL (LEFT JOIN)
-            let artist_id: Option<i32> = row.get(6)?;
-            if artist_id.is_some() {
-                let artist = Artist {
-                    id: artist_id,
-                    name: row.get(8)?,
-                };
-                songs[song_pos].artists.as_mut().unwrap().push(artist);
+            // Artist may be NULL (LEFT JOIN). Columns 7 and 8 are artist_id/name.
+            let artist_id: Option<i32> = row.get(7)?;
+            let artist_name: Option<String> = row.get(8)?;
+            if let (Some(id), Some(name)) = (artist_id, artist_name) {
+                let name = name.trim();
+                if !name.is_empty() {
+                    songs[song_pos].artists.as_mut().unwrap().push(Artist {
+                        id: Some(id),
+                        name: name.to_string(),
+                    });
+                }
             }
         }
 
@@ -1186,6 +1248,7 @@ struct DailyListenRecord {
 #[cfg(test)]
 mod tests {
     use super::StatsStore;
+    use crate::{Artist, Song};
     use rusqlite::Connection;
 
     fn test_store() -> StatsStore {
@@ -1194,6 +1257,7 @@ mod tests {
         StatsStore::apply9changes(&conn).unwrap();
         StatsStore::apply10changes(&conn).unwrap();
         StatsStore::apply11changes(&conn).unwrap();
+        StatsStore::apply12changes(&conn).unwrap();
         StatsStore { conn }
     }
 
@@ -1357,5 +1421,94 @@ mod tests {
         assert_eq!(unrelated_song_remains, 1);
         assert_eq!(artists_remain, 2);
         assert!(!store.delete_song_by_id(999).unwrap());
+    }
+
+    #[test]
+    fn insert_song_rejects_missing_and_blank_artists() {
+        let mut store = test_store();
+
+        let missing_artist = Song {
+            id: None,
+            hash: "missing".to_string(),
+            title: "Missing".to_string(),
+            album: "Album".to_string(),
+            length: 180,
+            artists: None,
+            listened_time: 0.0,
+            genre: None,
+        };
+        assert!(store.insert_song(&missing_artist).is_err());
+
+        let blank_artist = Song {
+            artists: Some(vec![Artist { id: None, name: "  ".to_string() }]),
+            ..missing_artist
+        };
+        assert!(store.insert_song(&blank_artist).is_err());
+
+        let count: i64 = store
+            .conn
+            .query_row("SELECT COUNT(*) FROM songs", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(count, 0);
+    }
+
+    #[test]
+    fn apply12changes_removes_artistless_songs_and_data() {
+        let conn = Connection::open_in_memory().unwrap();
+        StatsStore::recreate_database(&conn).unwrap();
+        StatsStore::apply9changes(&conn).unwrap();
+        StatsStore::apply10changes(&conn).unwrap();
+
+        conn.execute_batch(
+            "
+            INSERT INTO songs (id, hash, title, album, length) VALUES
+                (1, 'orphan', 'Orphan', 'Album', 180),
+                (2, 'valid', 'Valid', 'Album', 180);
+
+            INSERT INTO artists (id, name) VALUES (1, 'Valid Artist');
+            INSERT INTO song_artists (song_id, artist_id) VALUES (2, 1);
+
+            INSERT INTO listening_days (song_id, day, seconds, cumulative_seconds) VALUES
+                (1, '2025-01-01', 30, 30),
+                (2, '2025-01-01', 40, 40);
+
+            INSERT INTO lyrics (song_id, content, is_synced) VALUES
+                (1, 'orphan lyrics', 1),
+                (2, 'valid lyrics', 1);
+            ",
+        ).unwrap();
+
+        StatsStore::apply12changes(&conn).unwrap();
+
+        let orphan_count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM songs WHERE id = 1", [], |row| row.get(0))
+            .unwrap();
+        let orphan_history_count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM listening_days WHERE song_id = 1", [], |row| row.get(0))
+            .unwrap();
+        let orphan_lyrics_count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM lyrics WHERE song_id = 1", [], |row| row.get(0))
+            .unwrap();
+
+        assert_eq!(orphan_count, 0);
+        assert_eq!(orphan_history_count, 0);
+        assert_eq!(orphan_lyrics_count, 0);
+    }
+
+    #[test]
+    fn get_top_songs_handles_missing_artist_rows_without_null_type_error() {
+        let mut store = test_store();
+        store.conn.execute_batch(
+            "
+            INSERT INTO songs (id, hash, title, album, length) VALUES
+                (1, 'orphan', 'Orphan', 'Album', 180);
+            INSERT INTO listening_days (song_id, day, seconds, cumulative_seconds)
+            VALUES (1, date('now'), 30, 30);
+            ",
+        ).unwrap();
+
+        let songs = store.get_top_songs(-365, 10).unwrap();
+        assert_eq!(songs.len(), 1);
+        assert!(songs[0].artists.as_ref().is_some_and(Vec::is_empty));
     }
 }
