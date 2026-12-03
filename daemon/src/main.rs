@@ -111,7 +111,7 @@ fn backfill_genres(store: SharedStore) {
                 .map(|artist| artist.name)
                 .collect::<Vec<_>>();
 
-            match fetch_musicbrainz_genre(&song.title, &artists) {
+            match fetch_musicbrainz_genre(&song.title, &artists, &song.album) {
                 Ok(Some(genre)) => {
                     if let Err(err) = store.lock().unwrap().set_song_genre(song_id, &genre) {
                         log::warn!("Unable to store genre for song {song_id}: {err}");
@@ -162,7 +162,7 @@ fn fetch_genre_for_played_song(store: SharedStore, song: shared::Song) {
         .map(|artist| artist.name)
         .collect::<Vec<_>>();
 
-    match fetch_musicbrainz_genre(&song.title, &artists) {
+    match fetch_musicbrainz_genre(&song.title, &artists, &song.album) {
         Ok(Some(genre)) => {
             if let Err(err) = store.lock().unwrap().set_song_genre(song_id, &genre) {
                 log::warn!("Unable to store genre for song {song_id}: {err}");

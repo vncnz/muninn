@@ -12,7 +12,7 @@ pub struct StatsStore {
     conn: rusqlite::Connection,
 }
 
-const CURRENT_DB_VERSION: i32 = 12;
+const CURRENT_DB_VERSION: i32 = 13;
 impl StatsStore {
     pub fn new(app_dir: &Path) -> rusqlite::Result<Self> {
         // let conn = Connection::open_in_memory()?;
@@ -53,6 +53,10 @@ impl StatsStore {
             if version < 12 {
                 StatsStore::apply12changes(&conn)?;
                 log::warn!("Upgraded to v12");
+            }
+            if version < 13 {
+                StatsStore::apply13changes(&conn)?;
+                log::warn!("Upgraded to v13: reset cached music genres");
             }
             conn.execute(
                 &format!("PRAGMA user_version = {};", CURRENT_DB_VERSION),
@@ -201,6 +205,12 @@ impl StatsStore {
             WHERE name IS NULL OR trim(name) = ''
                OR id NOT IN (SELECT DISTINCT artist_id FROM song_artists);
         "#)?;
+        Ok(())
+    }
+
+    fn apply13changes(conn: &Connection) -> rusqlite::Result<()> {
+        // One-time migration: Clear existing genre values
+        conn.execute("UPDATE songs SET genre = NULL WHERE 1 = 1", [])?;
         Ok(())
     }
 

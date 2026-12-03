@@ -122,10 +122,14 @@ fn clean_musicbrainz_title(title: &str) -> String {
     }
 }
 
-pub fn fetch_musicbrainz_genre(title: &str, artists: &[String]) -> Result<Option<String>> {
+pub fn fetch_musicbrainz_genre(title: &str, artists: &[String], album: &str) -> Result<Option<String>> {
     let artist = artists.join(" ");
     let title = clean_musicbrainz_title(title);
-    let query = format!("recording:\"{title}\" AND artist:\"{artist}\"");
+    let mut query = format!("recording:\"{title}\" AND artist:\"{artist}\"");
+    let album = album.trim();
+    if !album.is_empty() {
+        query.push_str(&format!(" AND release:\"{album}\""));
+    }
     let client = Client::builder()
         .user_agent("Muninn/1.0 (https://github.com/vncnz/muninn)")
         .build()?;
