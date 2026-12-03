@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+
+set -u
+
+usage() {
+    echo "Usage: $0 daemon|gui" >&2
+}
+
+if [[ $# -ne 1 ]]; then
+    usage
+    exit 2
+fi
+
+case "$1" in
+    daemon|gui)
+        target="$1"
+        ;;
+    *)
+        usage
+        exit 2
+        ;;
+esac
+
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+install_dir="$HOME/.local/bin"
+log_file="$HOME/.local/muninn-build.log"
+mkdir -p "$install_dir" || exit 1
+mkdir -p "$(dirname -- "$log_file")" || exit 1
+
+log() {
+    local level="$1"
+    shift
+    local message="[$(date '+%Y-%m-%d %H:%M:%S')] [$level] $*"
+    printf '%s\n' "$message"
+    printf '%s\n' "$message" >> "$log_file"
+}
+
+if [[ "$target" == "daemon" ]]; then
+    log INFO "Building muninn-daemon in release mode"
+    cd "$script_dir" || exit 1
+
+    if cargo build --release --package muninn-daemon --bin muninn-daemon; then
+        source_executable="$script_dir/target/release/muninn-daemon"
+    else
+        log ERROR "Failed to compile muninn-daemon"
+        exit 1
+    fi
+else
+    log INFO "Building muninn-gui with pnpm tauri build --no-bundle"
+    cd "$script_dir/gui" || exit 1
+
+    if pnpm tauri build --no-bundle; then
+        source_executable="$script_dir/target/release/muninn-gui"
+    else
+        log ERROR "Failed to compile muninn-gui"
+        exit 1
+    fi
+fi
+
+if [[ ! -f "$source_executable" || ! -x "$source_executable" ]]; then
+    log ERROR "Compiled executable not found or not executable: $source_executable"
+    exit 1
+fi
+
+if install -m 0755 "$source_executable" "$install_dir/${target_name:-muninn-$target}"; then
+    log SUCCESS "Installed ${target_name:-muninn-$target} to $install_dir/${target_name:-muninn-$target}"
+else
+    log ERROR "Failed to copy $source_executable to $install_dir/${target_name:-muninn-$target}"
+    exit 1
+fi
