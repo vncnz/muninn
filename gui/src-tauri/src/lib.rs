@@ -146,6 +146,16 @@ fn set_position(secs: f64) -> Result<(), String> {
     Ok(())
 }
 
+#[tauri::command]
+fn set_song_genre(store: tauri::State<'_, SharedStore>, song_id: i32, genre: String) -> Result<(), String> {
+    let mut store = store
+        .lock()
+        .map_err(|err| format!("StatsStore poisoned: {err}"))?;
+    store
+        .set_song_genre(song_id, &genre)
+        .map_err(|err| format!("Failed to update genre for song {song_id}: {err}"))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -203,7 +213,7 @@ pub fn run() {
             Ok(())
         })
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![get_stats, get_first_date, get_stats_all, get_top_artists, delete_artist, delete_song, get_top_albums, get_top_genres, get_songs_history, get_artists_history, get_songs_history_cumulative, get_songs_by_id, get_artists_history_cumulative, set_position, get_artists_heatmap])
+        .invoke_handler(tauri::generate_handler![get_stats, get_first_date, get_stats_all, get_top_artists, delete_artist, delete_song, get_top_albums, get_top_genres, get_songs_history, get_artists_history, get_songs_history_cumulative, get_songs_by_id, get_artists_history_cumulative, set_position, get_artists_heatmap, set_song_genre])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

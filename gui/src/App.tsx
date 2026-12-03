@@ -126,6 +126,7 @@ function App() {
           max={max}
           idd={item.id}
           onDeleted={() => setSongStatsReloadKey((key) => key + 1)}
+          onGenreChanged={() => setSongStatsReloadKey((key) => key + 1)}
         />
       )}
       getValue={(a) => a.listened_time}

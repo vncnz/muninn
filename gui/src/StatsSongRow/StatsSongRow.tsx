@@ -8,15 +8,30 @@ export function StatsSongRow({
     song,
     max,
     idd,
-    onDeleted
+    onDeleted,
+    onGenreChanged
 }: {
     song: songStatTable;
     max: number;
     idd: number;
     onDeleted: () => void;
+    onGenreChanged: () => void;
 }) {
     return (
         <ContextMenu items={[{
+            label: "Change genre",
+            onSelect: async () => {
+                const enteredGenre = window.prompt(
+                    `Genre for ${song.title}:`,
+                    song.genre ? String(song.genre) : ""
+                );
+                if (enteredGenre === null) return;
+
+                const genre = enteredGenre.trim().toLowerCase();
+                await invoke("set_song_genre", { songId: song.id, genre });
+                onGenreChanged();
+            }
+        }, {
             label: "Delete song",
             destructive: true,
             onSelect: async () => {
