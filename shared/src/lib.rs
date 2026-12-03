@@ -13,7 +13,8 @@ pub struct SongInfo {
   pub title: String,
   pub artist: String,
   pub album: String,
-  pub len_secs: f64
+  pub len_secs: f64,
+  pub genre: String
 }
 
 #[derive(Serialize, Clone, Default)]

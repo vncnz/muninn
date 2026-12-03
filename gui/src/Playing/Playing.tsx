@@ -8,10 +8,11 @@ export function Playing({ playing }: {playing: SongPlaying}) {
     let artist = artistsToString(playing.metadata.artists)
     let progressRatio = playing.position/playing.metadata.length
     let songEl = playing.metadata.title ? 
-        <div>
-            <div>Title: {playing.metadata.title}</div>
-            <div>Artist: {artist}</div>
-            <div>Album: {playing.metadata.album}</div>
+        <div className={classes.metadata}>
+            <div><span>Title</span>{playing.metadata.title}</div>
+            <div><span>Artist</span>{artist}</div>
+            <div><span>Album</span>{playing.metadata.album}</div>
+            { playing.metadata.genre && <div className={classes.genre}><span>Genre</span>{playing.metadata.genre}</div> }
         </div>
         :
         <div>No playing</div>

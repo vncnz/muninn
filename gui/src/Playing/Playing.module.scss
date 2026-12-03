@@ -34,4 +34,35 @@
     top: 0;
     left: 0;
     right: .5rem;
+    font-size: 80%;
+}
+
+.metadata {
+    display: flex;
+    flex-direction: row;
+    div:nth-child(n+2)::before {
+        content: "/";
+        margin: 0 0.5em;
+    }
+    .genre {
+        color: var(--accent-1);
+        span {
+            opacity: .7;
+        }
+    }
+
+    div {
+        position: relative;
+
+        span {
+            font-weight: 600;
+            position: absolute;
+            bottom: 0;
+            right: 0;
+            transform: translateY(.8rem);
+            font-size: .5rem;
+            color: var(--secondary);
+            text-transform: uppercase;
+        }
+    }
 }
