@@ -96,12 +96,12 @@ fn backfill_genres(store: SharedStore) {
         for song in songs {
             let Some(song_id) = song.id else {
                 song_skip += 1;
-                log::info!("Backfill progress: {}/{} (success: {}, fail: {}, skip: {}, not found: {})", processed_ids.len(), song_count, song_success, song_fail, song_skip, song_not_found);
+                // log::info!("Backfill progress: {}/{} (success: {}, fail: {}, skip: {}, not found: {})", processed_ids.len(), song_count, song_success, song_fail, song_skip, song_not_found);
                 continue;
             };
             if processed_ids.contains(&song_id) {
                 song_skip += 1;
-                log::info!("Backfill progress: {}/{} (success: {}, fail: {}, skip: {}, not found: {})", processed_ids.len(), song_count, song_success, song_fail, song_skip, song_not_found);
+                // log::info!("Backfill progress: {}/{} (success: {}, fail: {}, skip: {}, not found: {})", processed_ids.len(), song_count, song_success, song_fail, song_skip, song_not_found);
                 continue;
             }
 
@@ -133,12 +133,14 @@ fn backfill_genres(store: SharedStore) {
                 }
             }
 
-            log::info!("Backfill progress: {}/{} (success: {}, fail: {}, skip: {}, not found: {})", processed_ids.len(), song_count, song_success, song_fail, song_skip, song_not_found);
+            // log::info!("Backfill progress: {}/{} (success: {}, fail: {}, skip: {}, not found: {})", processed_ids.len(), song_count, song_success, song_fail, song_skip, song_not_found);
 
             std::thread::sleep(std::time::Duration::from_secs(3));
         }
 
-        std::thread::sleep(std::time::Duration::from_secs(20));
+        log::info!("Backfill progress: {} (success: {}, fail: {}, skip: {}, not found: {})", song_count, song_success, song_fail, song_skip, song_not_found);
+
+        std::thread::sleep(std::time::Duration::from_secs(60_000));
     }
 }
 
