@@ -7,6 +7,8 @@ type StatsGenericProps<T> = {
   loadFn: (from: number, to: number, limit: number) => Promise<T[]>
   Row: React.ComponentType<{ item: T; max: number; idd: number }>
   getValue: (item: T) => number
+  period: number
+  setPeriod: (period: number) => void
   refreshLabel?: string
   highlightId?: number|undefined,
   filterFunction?: (item: T, query: string) => boolean,
@@ -20,14 +22,14 @@ export function StatsGeneric<T>({
   loadFn,
   Row,
   getValue,
+  period,
+  setPeriod,
   refreshLabel = "Refresh",
   highlightId = undefined,
   filterFunction = undefined,
   reloadKey = 0
 }: StatsGenericProps<T>) {
-    const forever = -1000000
     const [stats, setStats] = useState<T[]>([])
-    const [period, setPeriod] = useState(forever)
     const [topLimit, setTopLimit] = useState(25)
     const [search, setSearch] = useState('')
 
@@ -70,7 +72,7 @@ export function StatsGeneric<T>({
                     <a onClick={() => setPeriod(0)} className={classes.trSelector + (period === 0 ? (' '+classes.trActive) : '')}>Today</a>
                     <a onClick={() => setPeriod(-6)} className={classes.trSelector + (period === -6 ? (' '+classes.trActive) : '')}>Last 7d</a>
                     <a onClick={() => setPeriod(-30)} className={classes.trSelector + (period === -30 ? (' '+classes.trActive) : '')}>Last 30d</a>
-                    <a onClick={() => setPeriod(forever)} className={classes.trSelector + (period === forever ? (' '+classes.trActive) : '')}>Forever</a>
+                    <a onClick={() => setPeriod(-1000000)} className={classes.trSelector + (period === -1000000 ? (' '+classes.trActive) : '')}>Forever</a>
                 </span>
                 <span>
                     <a onClick={() => setTopLimit(10)} className={classes.trSelector + (topLimit === 10 ? (' '+classes.trActive) : '')}>Top10</a>

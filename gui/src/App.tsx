@@ -35,6 +35,7 @@ function App() {
   const [lyrics, setLyrics] = useState<String|null>(null)
   const [artistStatsReloadKey, setArtistStatsReloadKey] = useState(0)
   const [songStatsReloadKey, setSongStatsReloadKey] = useState(0)
+  const [statsPeriod, setStatsPeriod] = useState(-1000000)
   // const [showHistory, setShowHistory] = useState<null|'songs'|'artists'>('songs')
 
   const [selectedTab, setSelectedTab] = useState<'lyrics'|'ranks'|'graphs1'|'graphs2'|'graphs3'>('lyrics')
@@ -105,6 +106,39 @@ function App() {
     []
   )
 
+  const SongRow = useCallback(({ item, max, idd }: {
+    item: songStatTable;
+    max: number;
+    idd: number;
+  }) => (
+    <StatsSongRow
+      song={item}
+      max={max}
+      idd={idd}
+      onDeleted={() => setSongStatsReloadKey((key) => key + 1)}
+      onGenreChanged={() => setSongStatsReloadKey((key) => key + 1)}
+    />
+  ), [])
+
+  const ArtistRow = useCallback(({ item, max, idd }: {
+    item: ArtistStat;
+    max: number;
+    idd: number;
+  }) => (
+    <StatsArtistRow
+      artist={item}
+      max={max}
+      idd={idd}
+      onDeleted={() => setArtistStatsReloadKey((key) => key + 1)}
+    />
+  ), [])
+
+  const AlbumRow = useCallback(({ item, max, idd }: {
+    item: AlbumStat;
+    max: number;
+    idd: number;
+  }) => <StatsAlbumRow album={item} max={max} idd={idd} />, [])
+
   const filterSongs = (item: songStatTable, query: string) => {
     return !!(item.title.toLowerCase().indexOf(query) > -1 ||
            item.album.toLowerCase().indexOf(query) > -1 ||
@@ -120,16 +154,10 @@ function App() {
     // currentTab = <StatsSong playingId={song.metadata.id} />
     currentTab = <StatsGeneric<songStatTable>
       loadFn={loadSongStats}
-      Row={({ item, max }) => (
-        <StatsSongRow
-          song={item}
-          max={max}
-          idd={item.id}
-          onDeleted={() => setSongStatsReloadKey((key) => key + 1)}
-          onGenreChanged={() => setSongStatsReloadKey((key) => key + 1)}
-        />
-      )}
+      Row={SongRow}
       getValue={(a) => a.listened_time}
+      period={statsPeriod}
+      setPeriod={setStatsPeriod}
       refreshLabel="Refresh Song Stats"
       reloadKey={songStatsReloadKey}
       highlightId={song.metadata.id}
@@ -140,32 +168,31 @@ function App() {
     currentTab = <StatsGeneric<ArtistStat>
       loadFn={loadArtistStats}
       getValue={(a) => a.listened_time}
+      period={statsPeriod}
+      setPeriod={setStatsPeriod}
       refreshLabel="Refresh Artist Stats"
       reloadKey={artistStatsReloadKey}
       key='artist'
       filterFunction={filterArtists}
-      Row={({ item, max, idd }) => (
-        <StatsArtistRow
-          artist={item}
-          max={max}
-          idd={idd}
-          onDeleted={() => setArtistStatsReloadKey((key) => key + 1)}
-        />
-      )}
+      Row={ArtistRow}
     />
   } else if (groupType == 'album') {
     currentTab = <StatsGeneric<AlbumStat>
       loadFn={loadAlbumStats}
-      Row={({ item, max, idd }) => <StatsAlbumRow album={item} max={max} idd={idd} />}
+      Row={AlbumRow}
       getValue={(a) => a.listened_time}
+      period={statsPeriod}
+      setPeriod={setStatsPeriod}
       refreshLabel="Refresh Album Stats"
       key='album'
     />
   } else if (groupType == 'genre') {
     currentTab = <StatsGeneric<AlbumStat>
       loadFn={loadGenreStats}
-      Row={({ item, max, idd }) => <StatsAlbumRow album={item} max={max} idd={idd} />}
+      Row={AlbumRow}
       getValue={(a) => a.listened_time}
+      period={statsPeriod}
+      setPeriod={setStatsPeriod}
       refreshLabel="Refresh Genre Stats"
       key='genre'
     />
