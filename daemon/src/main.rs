@@ -140,7 +140,7 @@ fn backfill_genres(store: SharedStore) {
 
         log::info!("Backfill progress: {} (success: {}, fail: {}, skip: {}, not found: {})", song_count, song_success, song_fail, song_skip, song_not_found);
 
-        std::thread::sleep(std::time::Duration::from_secs(60_000));
+        std::thread::sleep(std::time::Duration::from_secs(1_800));
     }
 }
 

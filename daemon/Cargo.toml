@@ -1,6 +1,6 @@
 [package]
 name = "muninn-daemon"
-version = "1.0.2"
+version = "1.0.3"
 description = "A daemon that registers the music you are listening to"
 authors = ["Vincenzo Minolfi"]
 edition = "2021"
