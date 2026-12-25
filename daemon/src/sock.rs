@@ -33,7 +33,22 @@ pub fn start_socket_dispatcher(
                     log::info!("{} New client connected", chrono::Local::now().format("%H:%M:%S%.3f"));
                     stream.set_nonblocking(true).ok();
                     clients_accept.lock().unwrap().push(stream);
-                    if let Ok(data) = shared_state.lock().unwrap().last_lyrics.clone().ok_or_else(|| "No lyrics".to_string()) {
+                    let (last_playing, last_lyrics) = {
+                        let state = shared_state.lock().unwrap();
+                        (state.last_playing.clone(), state.last_lyrics.clone())
+                    };
+
+                    if let Some(song) = last_playing {
+                        log::info!("Sending burst with currently playing song");
+                        if let Ok(data) = serde_json::to_string(&song) {
+                            if !send_string_to_socket("playing".to_string(), data, tx_clone.clone()) {
+                                log::info!("Dispatcher terminato, chiudo thread e muoio");
+                                break;
+                            }
+                        }
+                    }
+
+                    if let Some(data) = last_lyrics {
                         log::info!("Sending burst with last lyrics");
                         thread::sleep(Duration::from_millis(2000));
                         // send(serde_json::Value::String(data), tx_clone.clone());

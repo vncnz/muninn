@@ -50,7 +50,10 @@ fn main() {
     let store2 = store.clone();
     let (tx_playing, rx_playing): (Sender<SongPlaying>, Receiver<SongPlaying>) = mpsc::channel();
 
-    let shared_state = Arc::new(Mutex::new(SharedState { last_lyrics: None }));
+    let shared_state = Arc::new(Mutex::new(SharedState {
+        last_lyrics: None,
+        last_playing: None,
+    }));
     let tx = start_socket_dispatcher("/tmp/muninn.sock", shared_state.clone()).ok();
 
     // Background listener
@@ -65,6 +68,7 @@ fn main() {
 
 struct SharedState {
     last_lyrics: Option<String>,
+    last_playing: Option<SongPlaying>,
 }
 
 fn backfill_genres(store: SharedStore) {
@@ -180,6 +184,8 @@ fn daemon_loop (rx_playing: Receiver<SongPlaying>, store2: Arc<Mutex<StatsStore>
     
     // let mut lyrics_engine = Lyrics::new();
     while let Ok(song) = rx_playing.recv() {
+        shared_state.lock().unwrap().last_playing = Some(song.clone());
+
         if let Some(song_id) = song.metadata.id {
             let song_clone = song.clone();
 

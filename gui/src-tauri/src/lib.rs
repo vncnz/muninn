@@ -1,7 +1,7 @@
 use std::eprintln;
 use std::sync::{Arc, Mutex};
 use shared::database::StatsStore;
-use shared::{AlbumStats, ArtistHistoryBuckets, ArtistHistoryStats, ArtistStats, SharedStats, SharedStore, Song, SongHistoryStats, SongStats};
+use shared::{AlbumStats, ArtistHistoryBuckets, ArtistHistoryStats, ArtistStats, SharedStats, SharedStore, Song, SongHistoryStats, SongPlaying, SongStats};
 use std::collections::HashMap;
 use tauri::{Emitter, Manager};
 
@@ -29,6 +29,14 @@ fn get_stats(state: tauri::State<'_, SharedStats>) -> Result<HashMap<String, Son
 
     // let store = store.lock().expect("StatsStore poisoned");
     // store.flush_track(&current_track)?;
+}
+
+#[tauri::command]
+fn get_current_playing(state: tauri::State<'_, Arc<Mutex<Option<SongPlaying>>>>) -> Result<Option<SongPlaying>, String> {
+    state
+        .lock()
+        .map(|song| song.clone())
+        .map_err(|_| "Current song state poisoned".to_string())
 }
 
 #[tauri::command]
@@ -181,12 +189,30 @@ pub fn run() {
             // Register as global state
             app.manage(store.clone());
 
+            let current_playing = Arc::new(Mutex::new(None::<SongPlaying>));
+            app.manage(current_playing.clone());
+
             let mut sock = ListenerSocket::new("/tmp/muninn.sock");
+            let current_playing_for_listener = current_playing.clone();
 
             std::thread::spawn(move || {
                 loop {
                     sock.poll_messages();
                     if let Ok(data) = sock.rx.try_recv() {
+                        if data.resource == "playing" {
+                            if let Some(payload) = data.data.as_ref() {
+                                let song = match payload {
+                                    serde_json::Value::String(json) => serde_json::from_str(json),
+                                    value => serde_json::from_value(value.clone()),
+                                };
+                                match song {
+                                    Ok(song) => {
+                                        *current_playing_for_listener.lock().unwrap() = Some(song);
+                                    }
+                                    Err(err) => eprintln!("Invalid playing event: {err}"),
+                                }
+                            }
+                        }
                         // eprintln!("New event {:?}", data);
                         let _ = app_handle.emit("mpris-event", data);
                     }
@@ -215,7 +241,7 @@ pub fn run() {
             Ok(())
         })
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![get_stats, get_first_date, get_stats_all, get_top_artists, delete_artist, delete_song, get_top_albums, get_top_genres, get_songs_history, get_artists_history, get_songs_history_cumulative, get_songs_by_id, get_artists_history_cumulative, set_position, get_artists_heatmap, set_song_genre])
+        .invoke_handler(tauri::generate_handler![get_stats, get_first_date, get_current_playing, get_stats_all, get_top_artists, delete_artist, delete_song, get_top_albums, get_top_genres, get_songs_history, get_artists_history, get_songs_history_cumulative, get_songs_by_id, get_artists_history_cumulative, set_position, get_artists_heatmap, set_song_genre])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { listen } from "@tauri-apps/api/event";
 import "./App.css";
-import { AlbumStat, ArtistStat, SongPlaying, songStatTable } from "./types";
+import { AlbumStat, ArtistStat, SocketEventMsg, SongPlaying, songStatTable } from "./types";
 import { Playing } from "./Playing/Playing";
 import { Lyrics } from "./Lyrics/Lyrics";
 import { StatsGeneric } from "./StatsGeneric/StatsGeneric";
@@ -42,33 +42,57 @@ function App() {
 
   
   useEffect(() => {
-    // Subscribe once
-    const unlisten = listen<string>("mpris-event", (event: any) => {
+    let disposed = false
+    let receivedPlayingEvent = false
+    let unlisten: (() => void) | undefined
 
-      console.log('mpris event', event)
-      let evttype = event.payload.resource
-      if (evttype === 'playing') {
-
-        // console.log('evt', event)
-        let evt = JSON.parse(event.payload.data) as SongPlaying
-        // console.log('mpris', evt)
-        // let s = songBuilder(evt)
-        // let songkey = stripDuration(evt)
-        setSong(evt)
-      } else if (evttype === 'daemon') {
-        // TODO
-      } else if (evttype === 'lyrics') {
-        setLyrics(event.payload.data)
+    const setup = async () => {
+      const stopListening = await listen<SocketEventMsg>("mpris-event", (event) => {
+        const { resource, data } = event.payload
+        if (resource === 'playing') {
+          try {
+            if (typeof data !== 'string') {
+              throw new Error('Playing event data was not a JSON string')
+            }
+            const playing = JSON.parse(data) as SongPlaying
+            receivedPlayingEvent = true
+            setSong(playing)
+          } catch (error) {
+            console.error('Unable to read playing event', error)
+          }
+        } else if (resource === 'lyrics') {
+          if (typeof data === 'string') {
+            setLyrics(data)
+          } else {
+            console.error('Lyrics event data was not a string', data)
+          }
+        }
+      })
+      if (disposed) {
+        stopListening()
+        return
       }
-    });
+      unlisten = stopListening
 
-    console.log("Suscribed")
+      try {
+        const currentSong = await invoke<SongPlaying | null>("get_current_playing")
+        if (!disposed && !receivedPlayingEvent && currentSong) {
+          setSong(currentSong)
+        }
+      } catch (error) {
+        console.error('Unable to retrieve the currently playing song', error)
+      }
+    }
 
-    // Cleanup on unmount
+    void setup().catch((error) => {
+      console.error('Unable to subscribe to playback events', error)
+    })
+
     return () => {
-      unlisten.then((fn) => fn());
-    };
-  }, []); // empty dependency array -> run once
+      disposed = true
+      unlisten?.()
+    }
+  }, [])
 
   function nextSelectedTab () {
     if (selectedTab === 'lyrics') setSelectedTab('ranks')

@@ -31,6 +31,11 @@ export type SongPlaying = {
   position: number
 }
 
+export type SocketEventMsg = {
+  resource: string,
+  data: unknown
+}
+
 export type songStat = {
   metadata: SongInfo,
   position: number
