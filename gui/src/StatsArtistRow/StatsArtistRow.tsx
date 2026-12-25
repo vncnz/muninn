@@ -9,11 +9,13 @@ export function StatsArtistRow({
     artist,
     max,
     idd,
+    position,
     onDeleted
 }: {
     artist: ArtistStat;
     max: number;
     idd: number;
+    position: number;
     onDeleted: () => void;
 }) {
 
@@ -39,6 +41,7 @@ export function StatsArtistRow({
         }]}>
             <div className={classes.artiststatrow + ' id-' + idd}>
                 <div className={classes.time}>
+                    <span className={classes.position}>{position}.</span>
                     <div className={classes.progressBar}>
                         <div style={{ height: `${((artist.listened_time as number)/ max)*100}%` }}></div>
                     </div>

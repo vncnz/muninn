@@ -8,12 +8,14 @@ export function StatsSongRow({
     song,
     max,
     idd,
+    position,
     onDeleted,
     onGenreChanged
 }: {
     song: songStatTable;
     max: number;
     idd: number;
+    position: number;
     onDeleted: () => void;
     onGenreChanged: () => void;
 }) {
@@ -49,6 +51,7 @@ export function StatsSongRow({
         }]}>
             <div className={classes.songstatrow + ' id-' + idd}>
                 <div className={classes.time}>
+                    <span className={classes.position}>{position}.</span>
                     <div className={classes.progressBar}>
                         <div style={{ height: `${((song.listened_time as number) / max) * 100}%` }}></div>
                     </div>

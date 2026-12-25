@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 
 type StatsGenericProps<T> = {
   loadFn: (from: number, to: number, limit: number) => Promise<T[]>
-  Row: React.ComponentType<{ item: T; max: number; idd: number }>
+  Row: React.ComponentType<{ item: T; max: number; idd: number; position: number }>
   getValue: (item: T) => number
   period: number
   setPeriod: (period: number) => void
@@ -54,7 +54,9 @@ export function StatsGeneric<T>({
     }
 
     const filteredItems = useMemo(() => {
-        return stats.filter(el => filterFunction ? filterFunction(el, search) : true)
+        return stats
+            .map((item, index) => ({ item, index }))
+            .filter(({ item }) => filterFunction ? filterFunction(item, search) : true)
     }, [stats, search, filterFunction])
 
     // let full = artistStats.reduce((acc: number, v: any) => acc + v.listened_time, 0)
@@ -83,8 +85,8 @@ export function StatsGeneric<T>({
                 {filterFunction ? <input type="text" placeholder="Filter" value={search} onChange={e => {setSearch(e.target.value)}} /> : null}
             </div>
             <div className={classes.lst}>
-                {filteredItems.map((item, i) =>
-                    <Row key={i} item={item} max={max} idd={i} />
+                {filteredItems.map(({ item, index }) =>
+                    <Row key={index} item={item} max={max} idd={index} position={index + 1} />
                 )}
             </div>
         </div>

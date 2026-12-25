@@ -106,38 +106,43 @@ function App() {
     []
   )
 
-  const SongRow = useCallback(({ item, max, idd }: {
+  const SongRow = useCallback(({ item, max, idd, position }: {
     item: songStatTable;
     max: number;
     idd: number;
+    position: number;
   }) => (
     <StatsSongRow
       song={item}
       max={max}
       idd={idd}
+      position={position}
       onDeleted={() => setSongStatsReloadKey((key) => key + 1)}
       onGenreChanged={() => setSongStatsReloadKey((key) => key + 1)}
     />
   ), [])
 
-  const ArtistRow = useCallback(({ item, max, idd }: {
+  const ArtistRow = useCallback(({ item, max, idd, position }: {
     item: ArtistStat;
     max: number;
     idd: number;
+    position: number;
   }) => (
     <StatsArtistRow
       artist={item}
       max={max}
       idd={idd}
+      position={position}
       onDeleted={() => setArtistStatsReloadKey((key) => key + 1)}
     />
   ), [])
 
-  const AlbumRow = useCallback(({ item, max, idd }: {
+  const AlbumRow = useCallback(({ item, max, idd, position }: {
     item: AlbumStat;
     max: number;
     idd: number;
-  }) => <StatsAlbumRow album={item} max={max} idd={idd} />, [])
+    position: number;
+  }) => <StatsAlbumRow album={item} max={max} idd={idd} position={position} />, [])
 
   const filterSongs = (item: songStatTable, query: string) => {
     return !!(item.title.toLowerCase().indexOf(query) > -1 ||
